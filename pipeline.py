@@ -2,17 +2,17 @@
 from pathlib import Path
 from typing import Any, Dict, Optional, Union
 
-from debugger import DebugTracer
-from image_ocr import analyze_whatsapp_image
-from model import FakeNewsEnsembleClassifier
-from url_analyzer import analyze_url
-from verifier import verify_across_reliable_sites
+from .debugger import DebugTracer
+from .image_ocr import analyze_whatsapp_image
+from .model import FakeNewsEnsembleClassifier
+from .url_analyzer import analyze_url
+from .verifier import verify_across_reliable_sites
 
 
 class FakeNewsDetectorPipeline:
     """Unified multi-modal pipeline accepting Text, URLs, and WhatsApp Images."""
 
-    def**init**(self,dataset_path: Optional[Path] = Path("data sample_news_dataset.csv"),live_network:bool = True): live_network: bool = True):
+    def__init__(self,dataset_path: Optional[Path] = None,live_network: bool = True):
         self.classifier = FakeNewsEnsembleClassifier(dataset_path=dataset_path)
         self.live_network = live_network
 
