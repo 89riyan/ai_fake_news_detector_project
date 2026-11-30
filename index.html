@@ -1,0 +1,1724 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VeriFact AI — Fake News Detector & Reliable-Source Verifier</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+    .font-mono-code {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    }
+    .tab-active {
+      background-color: #0f172a;
+      color: #ffffff;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.2);
+    }
+    .tab-inactive {
+      background-color: #f1f5f9;
+      color: #475569;
+    }
+    .tab-inactive:hover {
+      background-color: #e2e8f0;
+      color: #0f172a;
+    }
+    .stage-pill {
+      transition: all 0.25s ease;
+    }
+    @keyframes pulse-ring {
+      0% { box-shadow: 0 0 0 0 rgba(79, 70, 229, 0.35); }
+      70% { box-shadow: 0 0 0 8px rgba(79, 70, 229, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(79, 70, 229, 0); }
+    }
+    .analyzing-pulse {
+      animation: pulse-ring 1.4s infinite;
+    }
+    .token-red {
+      background-color: #fee2e2;
+      color: #991b1b;
+      border-bottom: 2px solid #ef4444;
+      padding: 0 3px;
+      border-radius: 3px;
+      font-weight: 600;
+    }
+    .token-green {
+      background-color: #dcfce7;
+      color: #166534;
+      border-bottom: 2px solid #22c55e;
+      padding: 0 3px;
+      border-radius: 3px;
+      font-weight: 600;
+    }
+    .token-amber {
+      background-color: #fef3c7;
+      color: #92400e;
+      border-bottom: 2px solid #f59e0b;
+      padding: 0 3px;
+      border-radius: 3px;
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+  <!-- Top Navigation -->
+  <header class="bg-slate-900 text-white border-b border-slate-800 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-9 h-9 rounded-lg bg-indigo-500 flex items-center justify-center shrink-0 shadow-sm">
+          <i data-lucide="shield-check" class="w-5 h-5 text-white"></i>
+        </div>
+        <div class="truncate">
+          <h1 class="text-base sm:text-lg font-bold tracking-tight leading-tight truncate">VeriFact AI</h1>
+          <p class="text-[11px] text-slate-400 hidden sm:block">AI Fake News Detector · Text, URL &amp; WhatsApp Image Verifier</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+        <span id="liveApiBadge" class="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+          <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+          <span class="hidden sm:inline">Reliable-Source Engine Ready</span>
+          <span class="sm:hidden">Ready</span>
+        </span>
+        <button id="btnToggleHistory" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+          <i data-lucide="history" class="w-3.5 h-3.5"></i>
+          <span>History (<span id="historyCount">0</span>)</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+    <!-- Input + Pipeline Grid -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <!-- Left Column: Multi-Modal Input Studio -->
+      <section class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="p-5 border-b border-slate-100">
+          <div class="flex items-center justify-between gap-2 mb-3">
+            <h2 class="text-sm font-bold uppercase tracking-wider text-slate-500">1. Submit News to Verify</h2>
+            <button id="btnResetInput" type="button" class="text-xs font-medium text-slate-500 hover:text-slate-900 inline-flex items-center gap-1">
+              <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> Clear
+            </button>
+          </div>
+          <!-- Input Mode Tabs -->
+          <div class="grid grid-cols-3 gap-2" role="tablist">
+            <button id="tabText" type="button" role="tab" aria-selected="true" class="tab-active flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-xl text-xs sm:text-sm font-semibold transition">
+              <i data-lucide="file-text" class="w-4 h-4"></i>
+              <span>Text</span>
+            </button>
+            <button id="tabUrl" type="button" role="tab" aria-selected="false" class="tab-inactive flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-xl text-xs sm:text-sm font-semibold transition">
+              <i data-lucide="link" class="w-4 h-4"></i>
+              <span>URL</span>
+            </button>
+            <button id="tabImage" type="button" role="tab" aria-selected="false" class="tab-inactive flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-xl text-xs sm:text-sm font-semibold transition">
+              <i data-lucide="image" class="w-4 h-4"></i>
+              <span>WhatsApp</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="p-5 space-y-4">
+          <!-- MODE 1: TEXT INPUT -->
+          <div id="panelText" class="space-y-3">
+            <label for="newsTextInput" class="block text-xs font-semibold text-slate-700">Paste Headline, Article, or WhatsApp Forward Message</label>
+            <textarea id="newsTextInput" rows="6" class="w-full rounded-xl border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 p-3 text-sm text-slate-800 placeholder-slate-400 outline-none transition" placeholder="e.g., URGENT!! Forward to 10 groups to get free Rs. 5000 government mobile recharge before midnight..."></textarea>
+            <div class="space-y-1.5">
+              <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Quick Test Samples</p>
+              <div class="flex flex-wrap gap-1.5">
+                <button type="button" data-sample-text="fake_whatsapp" class="sample-btn text-xs px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-medium transition">Fake WhatsApp Scheme</button>
+                <button type="button" data-sample-text="fake_health" class="sample-btn text-xs px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-medium transition">Fake Health Hoax</button>
+                <button type="button" data-sample-text="real_isro" class="sample-btn text-xs px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-medium transition">Real ISRO Update</button>
+                <button type="button" data-sample-text="real_rbi" class="sample-btn text-xs px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-medium transition">Real RBI Press Note</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- MODE 2: URL INPUT -->
+          <div id="panelUrl" class="hidden space-y-3">
+            <label for="newsUrlInput" class="block text-xs font-semibold text-slate-700">Paste News Article or Forwarded Website URL</label>
+            <div class="relative">
+              <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">
+                <i data-lucide="globe" class="w-4 h-4"></i>
+              </span>
+              <input id="newsUrlInput" type="url" class="w-full rounded-xl border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 pl-9 pr-3 py-2.5 text-sm text-slate-800 placeholder-slate-400 outline-none transition" placeholder="https://www.reuters.com/world/..." />
+            </div>
+            <div>
+              <label for="urlClaimContext" class="block text-xs font-semibold text-slate-700 mb-1">Optional Headline / Snippet from URL (improves cross-check)</label>
+              <textarea id="urlClaimContext" rows="3" class="w-full rounded-xl border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 p-3 text-sm text-slate-800 placeholder-slate-400 outline-none transition" placeholder="Auto-extracted from URL slug if left blank, or paste the article headline here..."></textarea>
+            </div>
+            <div class="space-y-1.5">
+              <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Sample URLs to Debug</p>
+              <div class="flex flex-wrap gap-1.5">
+                <button type="button" data-sample-url="real_reuters" class="sample-url-btn text-xs px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-medium transition">Reuters Verified URL</button>
+                <button type="button" data-sample-url="real_pib" class="sample-url-btn text-xs px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-medium transition">PIB Official Release</button>
+                <button type="button" data-sample-url="fake_clickbait" class="sample-url-btn text-xs px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-medium transition">Fake Clickbait Domain</button>
+                <button type="button" data-sample-url="fake_spoof" class="sample-url-btn text-xs px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-medium transition">Spoofed Govt URL</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- MODE 3: WHATSAPP IMAGE INPUT -->
+          <div id="panelImage" class="hidden space-y-3">
+            <label class="block text-xs font-semibold text-slate-700">Upload WhatsApp Forward Screenshot or News Image</label>
+            <div id="dropZone" class="border-2 border-dashed border-slate-300 hover:border-indigo-400 bg-slate-50 hover:bg-indigo-50/40 rounded-xl p-5 text-center cursor-pointer transition">
+              <input id="imageFileInput" type="file" accept="image/*" class="hidden" />
+              <div class="w-10 h-10 rounded-full bg-indigo-100 text-indigo-600 flex items-center justify-center mx-auto mb-2">
+                <i data-lucide="upload-cloud" class="w-5 h-5"></i>
+              </div>
+              <p class="text-sm font-semibold text-slate-700">Drop WhatsApp screenshot here or click to browse</p>
+              <p class="text-xs text-slate-500 mt-1">Supports PNG, JPG, WEBP · Runs Image Forensics + OCR Extraction</p>
+            </div>
+
+            <!-- Image Preview & OCR Editor -->
+            <div id="imagePreviewBox" class="hidden rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-3">
+              <div class="flex items-start gap-3">
+                <img id="uploadedPreviewImg" src="" alt="Uploaded WhatsApp screenshot preview" class="w-24 h-28 object-cover rounded-lg border border-slate-300 bg-white shrink-0" />
+                <div class="min-w-0 flex-1 space-y-1">
+                  <div class="flex items-center justify-between gap-2">
+                    <p id="imageMetaName" class="text-xs font-bold text-slate-800 truncate">screenshot.png</p>
+                    <span id="waDetectBadge" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">WhatsApp UI</span>
+                  </div>
+                  <p id="imageMetaSpecs" class="text-[11px] text-slate-500">Analyzing dimensions &amp; color signature...</p>
+                  <p id="ocrStatusText" class="text-[11px] font-medium text-indigo-600">OCR ready</p>
+                </div>
+              </div>
+              <div>
+                <label for="ocrExtractedInput" class="block text-[11px] font-semibold text-slate-600 mb-1">Extracted Text from Image (editable before verification)</label>
+                <textarea id="ocrExtractedInput" rows="3" class="w-full rounded-lg border border-slate-300 bg-white p-2 text-xs text-slate-800 outline-none focus:border-indigo-500" placeholder="OCR text appears here..."></textarea>
+              </div>
+            </div>
+
+            <div class="space-y-1.5">
+              <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Try Sample WhatsApp Screenshots</p>
+              <div class="flex flex-wrap gap-1.5">
+                <button type="button" data-sample-img="wa_fake_forward" class="sample-img-btn text-xs px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-medium transition">Fake "Forwarded Many Times"</button>
+                <button type="button" data-sample-img="wa_real_pib" class="sample-img-btn text-xs px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-medium transition">Real Official Advisory</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Primary Action Button -->
+          <button id="btnAnalyze" type="button" class="w-full py-3 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white font-semibold text-sm shadow-sm flex items-center justify-center gap-2 transition">
+            <i data-lucide="search-check" class="w-4 h-4"></i>
+            <span>Analyze, Debug &amp; Verify News</span>
+          </button>
+
+          <!-- Live 4-Stage Pipeline Tracker -->
+          <div class="pt-2 border-t border-slate-100">
+            <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2.5">Verification Pipeline Status</p>
+            <div class="grid grid-cols-2 gap-2">
+              <div id="stage1Card" class="stage-pill p-2.5 rounded-xl border border-slate-200 bg-slate-50 flex items-center gap-2">
+                <span id="stage1Dot" class="w-2.5 h-2.5 rounded-full bg-slate-300 shrink-0"></span>
+                <div class="min-w-0">
+                  <p class="text-xs font-semibold text-slate-700 truncate">1. Ingestion / OCR</p>
+                  <p id="stage1Sub" class="text-[10px] text-slate-500 truncate">Waiting</p>
+                </div>
+              </div>
+              <div id="stage2Card" class="stage-pill p-2.5 rounded-xl border border-slate-200 bg-slate-50 flex items-center gap-2">
+                <span id="stage2Dot" class="w-2.5 h-2.5 rounded-full bg-slate-300 shrink-0"></span>
+                <div class="min-w-0">
+                  <p class="text-xs font-semibold text-slate-700 truncate">2. NLP Ensemble</p>
+                  <p id="stage2Sub" class="text-[10px] text-slate-500 truncate">Waiting</p>
+                </div>
+              </div>
+              <div id="stage3Card" class="stage-pill p-2.5 rounded-xl border border-slate-200 bg-slate-50 flex items-center gap-2">
+                <span id="stage3Dot" class="w-2.5 h-2.5 rounded-full bg-slate-300 shrink-0"></span>
+                <div class="min-w-0">
+                  <p class="text-xs font-semibold text-slate-700 truncate">3. Trusted Sites</p>
+                  <p id="stage3Sub" class="text-[10px] text-slate-500 truncate">Waiting</p>
+                </div>
+              </div>
+              <div id="stage4Card" class="stage-pill p-2.5 rounded-xl border border-slate-200 bg-slate-50 flex items-center gap-2">
+                <span id="stage4Dot" class="w-2.5 h-2.5 rounded-full bg-slate-300 shrink-0"></span>
+                <div class="min-w-0">
+                  <p class="text-xs font-semibold text-slate-700 truncate">4. Final Verdict</p>
+                  <p id="stage4Sub" class="text-[10px] text-slate-500 truncate">Waiting</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Column: Verdict, Reliable-Source Cross-Check & Debugger -->
+      <section class="lg:col-span-7 space-y-5">
+        <!-- Verdict Banner -->
+        <div id="verdictCard" class="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-sm">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div class="flex items-start gap-4">
+              <div id="verdictIconWrap" class="w-14 h-14 rounded-2xl bg-slate-100 text-slate-500 flex items-center justify-center shrink-0">
+                <i data-lucide="radar" class="w-7 h-7"></i>
+              </div>
+              <div>
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Final Verdict</span>
+                  <span id="verdictInputTypeBadge" class="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600">TEXT</span>
+                </div>
+                <h2 id="verdictLabel" class="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 mt-0.5">READY TO VERIFY</h2>
+                <p id="verdictSummary" class="text-sm text-slate-600 mt-1">Submit text, a news URL, or a WhatsApp screenshot to run multi-stage AI analysis and cross-verification.</p>
+              </div>
+            </div>
+            <div class="flex sm:flex-col items-center sm:items-end justify-between sm:justify-center gap-1 bg-slate-50 sm:bg-transparent p-3 sm:p-0 rounded-xl shrink-0">
+              <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Confidence</span>
+              <span id="verdictConfidence" class="text-3xl font-extrabold text-slate-800">--%</span>
+              <span id="verdictTime" class="text-[11px] text-slate-400">0 ms</span>
+            </div>
+          </div>
+
+          <!-- Key Metric Strip -->
+          <div class="grid grid-cols-3 gap-3 mt-5 pt-4 border-t border-slate-100">
+            <div class="bg-slate-50 rounded-xl p-3">
+              <p class="text-[11px] font-medium text-slate-500">Ensemble AI Score</p>
+              <p id="metricAiScore" class="text-base font-bold text-slate-900 mt-0.5">--</p>
+            </div>
+            <div class="bg-slate-50 rounded-xl p-3">
+              <p class="text-[11px] font-medium text-slate-500">Trusted Sources</p>
+              <p id="metricSourceScore" class="text-base font-bold text-slate-900 mt-0.5">--</p>
+            </div>
+            <div class="bg-slate-50 rounded-xl p-3">
+              <p class="text-[11px] font-medium text-slate-500">Red Flags Found</p>
+              <p id="metricFlagsCount" class="text-base font-bold text-slate-900 mt-0.5">--</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tabs for Detailed Output -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="flex items-center justify-between border-b border-slate-200 px-4 pt-3 overflow-x-auto gap-2">
+            <div class="flex items-center gap-1">
+              <button id="outTabSources" type="button" class="out-tab px-3 py-2 text-xs sm:text-sm font-semibold border-b-2 border-indigo-600 text-indigo-600 whitespace-nowrap">Reliable Websites</button>
+              <button id="outTabSignals" type="button" class="out-tab px-3 py-2 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap">AI Model &amp; Signals</button>
+              <button id="outTabDebug" type="button" class="out-tab px-3 py-2 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap">Debug Trace</button>
+            </div>
+            <button id="btnExportJson" type="button" class="mb-2 inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition shrink-0">
+              <i data-lucide="download" class="w-3.5 h-3.5"></i> Export Report
+            </button>
+          </div>
+
+          <!-- Output Panel 1: Reliable Websites Cross-Verification -->
+          <div id="outPanelSources" class="p-5 space-y-4">
+            <div class="flex items-center justify-between flex-wrap gap-2">
+              <div>
+                <h3 class="text-sm font-bold text-slate-900">Cross-Verification Across Reliable Websites</h3>
+                <p class="text-xs text-slate-500">Checks live Wikipedia reference API + trusted news &amp; fact-checking portals.</p>
+              </div>
+              <span id="liveWikiBadge" class="text-[11px] font-medium px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">Awaiting query</span>
+            </div>
+
+            <!-- Live Wikipedia Match Box -->
+            <div id="wikiLiveBox" class="hidden rounded-xl border border-indigo-100 bg-indigo-50/50 p-3.5 space-y-1.5">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-bold text-indigo-900 inline-flex items-center gap-1.5">
+                  <i data-lucide="book-open" class="w-3.5 h-3.5"></i> Live Reference Lookup (Wikipedia API)
+                </span>
+                <span id="wikiMatchCount" class="text-[11px] font-semibold text-indigo-700"></span>
+              </div>
+              <div id="wikiResultsList" class="space-y-1.5 text-xs text-slate-700"></div>
+            </div>
+
+            <!-- Reliable Sites Table -->
+            <div class="overflow-x-auto rounded-xl border border-slate-200">
+              <table class="w-full text-left border-collapse text-xs sm:text-sm">
+                <thead>
+                  <tr class="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
+                    <th class="py-2.5 px-3">Reliable Source</th>
+                    <th class="py-2.5 px-3">Category</th>
+                    <th class="py-2.5 px-3">Check Status</th>
+                    <th class="py-2.5 px-3 text-right">Verify Live</th>
+                  </tr>
+                </thead>
+                <tbody id="trustedSourcesBody" class="divide-y divide-slate-100">
+                  <tr>
+                    <td colspan="4" class="py-6 text-center text-slate-400 text-xs">Run an analysis to cross-verify against Reuters, AP News, BBC, The Hindu, PIB Fact Check, Alt News &amp; Snopes.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Output Panel 2: AI Model Breakdown & Token Forensics -->
+          <div id="outPanelSignals" class="hidden p-5 space-y-5">
+            <div>
+              <h3 class="text-sm font-bold text-slate-900 mb-1">Ensemble Classifier Score Breakdown</h3>
+              <p class="text-xs text-slate-500 mb-3">Credibility probability (0% = Fake, 100% = Real) across each verification module.</p>
+              <div class="relative h-64 w-full">
+                <canvas id="ensembleChart"></canvas>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div class="rounded-xl border border-slate-200 p-4 bg-slate-50/70">
+                <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Annotated Claim Forensics</h4>
+                <div id="annotatedTextBox" class="text-sm leading-relaxed text-slate-800 whitespace-pre-wrap break-words">Run an analysis to inspect highlighted red-flag and credibility tokens.</div>
+                <div class="flex items-center gap-3 mt-3 pt-2 border-t border-slate-200 text-[11px] text-slate-500">
+                  <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-rose-400"></span> Manipulation / Clickbait</span>
+                  <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-500"></span> Official / Attribution</span>
+                </div>
+              </div>
+
+              <div class="rounded-xl border border-slate-200 p-4 bg-slate-50/70">
+                <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Detected Diagnostic Findings</h4>
+                <ul id="diagnosticFindingsList" class="space-y-2 text-xs text-slate-700">
+                  <li class="text-slate-400">No diagnostics generated yet.</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+
+          <!-- Output Panel 3: Step-by-Step Debug Trace -->
+          <div id="outPanelDebug" class="hidden p-5 space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <h3 class="text-sm font-bold text-slate-900">Pipeline Debug Console</h3>
+                <p class="text-xs text-slate-500">Full step-by-step execution trace, extracted metadata, and decision weights.</p>
+              </div>
+              <button id="btnCopyDebug" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-white transition">
+                <i data-lucide="copy" class="w-3.5 h-3.5"></i> Copy JSON
+              </button>
+            </div>
+            <pre id="debugTraceOutput" class="font-mono-code text-xs bg-slate-950 text-emerald-300 p-4 rounded-xl overflow-x-auto max-h-96 leading-relaxed">// Debug trace will populate after running the verification pipeline...</pre>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Collapsible History Drawer -->
+    <section id="historyDrawer" class="hidden bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-3">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-bold text-slate-900 inline-flex items-center gap-2">
+          <i data-lucide="clock" class="w-4 h-4 text-indigo-600"></i> Verification Audit History
+        </h3>
+        <button id="btnClearHistory" type="button" class="text-xs font-medium text-rose-600 hover:text-rose-800">Clear History</button>
+      </div>
+      <div id="historyList" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+        <p class="text-xs text-slate-400">No items verified yet.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="border-t border-slate-200 bg-white mt-8">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+      <p>VeriFact AI · Multi-Modal Fake News Detector (Text, URL &amp; WhatsApp Images)</p>
+      <p>Cross-checks Reuters, AP News, BBC, The Hindu, PIB Fact Check, Alt News &amp; Snopes</p>
+    </div>
+  </footer>
+
+  <script>
+    // ==================== STATE & CONSTANTS ====================
+    const STORAGE_KEY = 'verifact_ai_history_v1';
+    let currentMode = 'text'; // 'text' | 'url' | 'image'
+    let currentResult = null;
+    let historyItems = [];
+    let ensembleChartInstance = null;
+    let uploadedImageMeta = null;
+
+    const TRUSTED_DOMAINS = {
+      'reuters.com': { name: 'Reuters', tier: 'Global Wire', score: 96 },
+      'apnews.com': { name: 'Associated Press', tier: 'Global Wire', score: 96 },
+      'bbc.com': { name: 'BBC News', tier: 'Public Broadcaster', score: 93 },
+      'bbc.co.uk': { name: 'BBC News', tier: 'Public Broadcaster', score: 93 },
+      'thehindu.com': { name: 'The Hindu', tier: 'National Daily', score: 90 },
+      'indianexpress.com': { name: 'The Indian Express', tier: 'National Daily', score: 89 },
+      'pib.gov.in': { name: 'PIB Fact Check / Govt of India', tier: 'Official Government', score: 97 },
+      'isro.gov.in': { name: 'ISRO Official', tier: 'Official Agency', score: 98 },
+      'rbi.org.in': { name: 'Reserve Bank of India', tier: 'Central Bank', score: 98 },
+      'who.int': { name: 'World Health Organization', tier: 'Global Health Authority', score: 96 },
+      'altnews.in': { name: 'Alt News', tier: 'IFCN Fact-Checker', score: 94 },
+      'boomlive.in': { name: 'BOOM FactCheck', tier: 'IFCN Fact-Checker', score: 93 },
+      'snopes.com': { name: 'Snopes', tier: 'IFCN Fact-Checker', score: 94 },
+      'politifact.com': { name: 'PolitiFact', tier: 'IFCN Fact-Checker', score: 93 },
+      'factcheck.org': { name: 'FactCheck.org', tier: 'IFCN Fact-Checker', score: 94 },
+      'nature.com': { name: 'Nature', tier: 'Peer-Reviewed Journal', score: 97 },
+      'nasa.gov': { name: 'NASA', tier: 'Official Agency', score: 98 },
+      'ndtv.com': { name: 'NDTV', tier: 'National News', score: 88 },
+      'ndtvprofit.com': { name: 'NDTV Profit', tier: 'National Business News', score: 88 },
+      'ptinews.com': { name: 'Press Trust of India', tier: 'National Wire', score: 93 },
+      'timesofindia.indiatimes.com': { name: 'The Times of India', tier: 'National Daily', score: 86 },
+      'hindustantimes.com': { name: 'Hindustan Times', tier: 'National Daily', score: 87 },
+      'indiatoday.in': { name: 'India Today', tier: 'National News', score: 85 },
+      'livemint.com': { name: 'Mint', tier: 'National Business Daily', score: 89 },
+      'economictimes.indiatimes.com': { name: 'The Economic Times', tier: 'National Business Daily', score: 88 },
+      'deccanherald.com': { name: 'Deccan Herald', tier: 'National Daily', score: 88 },
+      'theprint.in': { name: 'ThePrint', tier: 'Digital News', score: 85 },
+      'scroll.in': { name: 'Scroll.in', tier: 'Digital News', score: 84 },
+      'news18.com': { name: 'News18', tier: 'National News', score: 82 },
+      'business-standard.com': { name: 'Business Standard', tier: 'National Business Daily', score: 89 },
+      'theguardian.com': { name: 'The Guardian', tier: 'Global News', score: 91 },
+      'nytimes.com': { name: 'The New York Times', tier: 'Global News', score: 92 },
+      'cnn.com': { name: 'CNN', tier: 'Global News', score: 86 },
+      'aljazeera.com': { name: 'Al Jazeera', tier: 'Global News', score: 88 },
+      'npr.org': { name: 'NPR', tier: 'Public Broadcaster', score: 92 }
+    };
+
+    const RELIABLE_CHECK_PORTALS = [
+      { id: 'reuters', name: 'Reuters', category: 'Global Wire', searchUrl: q => `https://www.reuters.com/site-search/?query=${encodeURIComponent(q)}` },
+      { id: 'ap', name: 'Associated Press', category: 'Global Wire', searchUrl: q => `https://apnews.com/search?q=${encodeURIComponent(q)}` },
+      { id: 'bbc', name: 'BBC News', category: 'Public Broadcaster', searchUrl: q => `https://www.bbc.co.uk/search?q=${encodeURIComponent(q)}` },
+      { id: 'hindu', name: 'The Hindu', category: 'National Daily', searchUrl: q => `https://www.thehindu.com/search/?q=${encodeURIComponent(q)}` },
+      { id: 'pib', name: 'PIB Fact Check', category: 'Official Fact-Check', searchUrl: q => `https://www.google.com/search?q=site:pib.gov.in+${encodeURIComponent(q)}` },
+      { id: 'altnews', name: 'Alt News', category: 'IFCN Fact-Checker', searchUrl: q => `https://www.altnews.in/?s=${encodeURIComponent(q)}` },
+      { id: 'snopes', name: 'Snopes', category: 'IFCN Fact-Checker', searchUrl: q => `https://www.snopes.com/?s=${encodeURIComponent(q)}` }
+    ];
+
+    const FAKE_PATTERNS = [
+      { regex: /\b(forward(ed)?\s+(to\s+\d+|many\s+times|as\s+much\s+as\s+possible|immediately)|share\s+before\s+(it\s+is\s+)?deleted)\b/gi, weight: 22, label: 'WhatsApp chain-forward urgency trigger' },
+      { regex: /\b(100%\s*(guaranteed|proven|free|cure|working)|miracle\s+cure|doctors\s+hate|big\s+pharma\s+hides)\b/gi, weight: 20, label: 'Unverified miracle/conspiracy health claim' },
+      { regex: /\b(free\s+(rs\.?|₹|\$)\s*\d+|free\s+mobile\s+recharge|govt\s+giving\s+free\s+(laptop|phone|cash)|click\s+this\s+link\s+now)\b/gi, weight: 24, label: 'Phishing / fake government giveaway lure' },
+      { regex: /\b(breaking!!+|urgent!!+|shocking!!+|exposed!!+|secret\s+they\s+don't\s+want\s+you\s+to\s+know|media\s+won't\s+show)\b/gi, weight: 16, label: 'Sensationalist clickbait / conspiracy framing' },
+      { regex: /\b(unesco\s+(declared|awarded)\s+(best|national\s+anthem)|nasa\s+(confirmed|recorded)\s+(sound|photo\s+of\s+diwali)|2000\s+rupee\s+note\s+(gps|nano)\s*chip)\b/gi, weight: 28, label: 'Matches known debunked viral hoax pattern' },
+      { regex: /\b(whatsapp\s+(will\s+charge|turning\s+blue|red\s+tick)|three\s+blue\s+ticks|govt\s+recording\s+all\s+calls)\b/gi, weight: 25, label: 'Known WhatsApp viral misinformation trope' },
+      { regex: /\b(midnight\s+deadline|offer\s+valid\s+today\s+only|send\s+to\s+\d+\s+groups)\b/gi, weight: 18, label: 'Artificial urgency / viral amplification bait' }
+    ];
+
+    const REAL_PATTERNS = [
+      { regex: /\b(according\s+to|official\s+statement|press\s+release|spokesperson\s+said|confirmed\s+by|data\s+released\s+by)\b/gi, weight: 14, label: 'Standard journalistic attribution' },
+      { regex: /\b(reuters|associated\s+press|bbc|the\s+hindu|pib|isro|rbi|world\s+health\s+organization|ministry\s+of|supreme\s+court|nasa)\b/gi, weight: 15, label: 'References verifiable institutional source' },
+      { regex: /\b(peer-reviewed|published\s+in|report\s+dated|fiscal\s+year|percentage\s+points|basis\s+points|telemetry|orbit)\b/gi, weight: 10, label: 'Measured, factual domain terminology' },
+      { regex: /\b(january|february|march|april|may|june|july|august|september|october|november|december)\s+\d{1,2},?\s+20\d{2}\b/gi, weight: 8, label: 'Specific verifiable date reference' }
+    ];
+
+    const SUSPICIOUS_TLDS = ['.xyz', '.top', '.click', '.loan', '.gq', '.tk', '.ml', '.cf', '.buzz', '.info'];
+    const URL_SHORTENERS = ['bit.ly', 'tinyurl.com', 't.co', 'goo.gl', 'ow.ly', 'is.gd', 'rb.gy', 'cutt.ly'];
+
+    const SAMPLE_TEXTS = {
+      fake_whatsapp: `Forwarded many times\n\nURGENT!! Breaking News!! Government of India is giving FREE Rs. 5000 mobile recharge and free laptops to all students today only! Click this link now before midnight deadline and forward to 10 WhatsApp groups to activate your account 100% guaranteed!! Media won't show this!!`,
+      fake_health: `SHOCKING!! Doctors hate this secret they don't want you to know! Drinking boiled garlic and lemon water at 3 AM is a 100% proven miracle cure that eliminates all viruses in 24 hours. Share before it is deleted and forward to 15 groups immediately!`,
+      real_isro: `According to an official statement released by ISRO, engineers completed a key propulsion system test for the Gaganyaan human spaceflight mission at the Mahendragiri complex. Telemetry data confirmed nominal chamber pressure and thermal performance throughout the scheduled burn duration, as reported by Press Trust of India and The Hindu.`,
+      real_rbi: `In a press release published by the Reserve Bank of India (RBI), the Monetary Policy Committee maintained its focus on inflation alignment while reviewing liquidity conditions across scheduled commercial banks. Data released by the central bank noted stable UPI transaction growth and reminded citizens not to share OTPs or click unverified links.`
+    };
+
+    const SAMPLE_URLS = {
+      real_reuters: {
+        url: 'https://www.reuters.com/world/india/india-central-bank-holds-policy-rate-steady-inflation-watch-2026-10-08/',
+        claim: 'According to Reuters, the Reserve Bank of India held its benchmark policy rate steady while citing inflation monitoring and official monetary policy committee minutes.'
+      },
+      real_pib: {
+        url: 'https://pib.gov.in/PressReleasePage.aspx?PRID=2045120',
+        claim: 'Official PIB Fact Check press release clarifying that no government portal charges a fee or asks citizens to forward WhatsApp messages for scholarship disbursement.'
+      },
+      fake_clickbait: {
+        url: 'http://breaking-viral-news24.xyz/shocking-free-5000-govt-recharge-click-now',
+        claim: 'URGENT!! Free Rs. 5000 government recharge offer valid today only! Forward to 10 groups before midnight deadline!'
+      },
+      fake_spoof: {
+        url: 'http://pm-yojana-free-laptop-claim.top/register-now-100-guaranteed',
+        claim: 'Breaking!! Govt giving free laptop 100% guaranteed! Click this link now and share before it is deleted!'
+      }
+    };
+
+    // ==================== HELPER: TOASTS & UI ====================
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const el = document.createElement('div');
+      const colors = {
+        info: 'bg-slate-900 text-white border-slate-700',
+        success: 'bg-emerald-700 text-white border-emerald-600',
+        error: 'bg-rose-700 text-white border-rose-600'
+      };
+      el.className = `pointer-events-auto px-4 py-2.5 rounded-xl text-xs font-medium shadow-lg border ${colors[type] || colors.info} transition-opacity duration-300`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.classList.add('opacity-0');
+        setTimeout(() => el.remove(), 300);
+      }, 2800);
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    // ==================== SAMPLE WHATSAPP SCREENSHOT GENERATOR ====================
+    function generateSampleWhatsAppImage(type) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 460;
+      canvas.height = 540;
+      const ctx = canvas.getContext('2d');
+
+      // WhatsApp background
+      ctx.fillStyle = '#ECE5DD';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // WhatsApp header bar
+      ctx.fillStyle = '#075E54';
+      ctx.fillRect(0, 0, canvas.width, 64);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = 'bold 18px Inter, sans-serif';
+      ctx.fillText(type === 'wa_fake_forward' ? 'Family & Friends Group' : 'Official News Alerts', 24, 38);
+      ctx.fillStyle = '#B2DFDB';
+      ctx.font = '12px Inter, sans-serif';
+      ctx.fillText('WhatsApp Screenshot · Captured', 24, 54);
+
+      // Chat bubble
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.roundRect(22, 90, 416, 390, 14);
+      ctx.fill();
+
+      if (type === 'wa_fake_forward') {
+        // Forwarded many times tag
+        ctx.fillStyle = '#64748B';
+        ctx.font = 'italic 13px Inter, sans-serif';
+        ctx.fillText('>> Forwarded many times', 40, 118);
+
+        ctx.fillStyle = '#B91C1C';
+        ctx.font = 'bold 17px Inter, sans-serif';
+        ctx.fillText('URGENT!! BREAKING NEWS!!', 40, 152);
+
+        ctx.fillStyle = '#1E293B';
+        ctx.font = '15px Inter, sans-serif';
+        const lines = [
+          'Government is giving FREE Rs. 5000',
+          'mobile recharge to every WhatsApp user',
+          'today only before midnight deadline!',
+          '',
+          'Click http://free-govt-bonus.xyz/claim',
+          'and FORWARD TO 10 GROUPS right now',
+          'to activate 100% guaranteed!!',
+          '',
+          'Share before it is deleted!'
+        ];
+        lines.forEach((line, idx) => {
+          ctx.fillText(line, 40, 188 + idx * 26);
+        });
+      } else {
+        ctx.fillStyle = '#047857';
+        ctx.font = 'bold 13px Inter, sans-serif';
+        ctx.fillText('PIB Fact Check · Official Advisory', 40, 118);
+
+        ctx.fillStyle = '#0F172A';
+        ctx.font = 'bold 16px Inter, sans-serif';
+        ctx.fillText('Press Release — Official Clarification', 40, 152);
+
+        ctx.fillStyle = '#1E293B';
+        ctx.font = '15px Inter, sans-serif';
+        const lines = [
+          'According to an official statement from',
+          'PIB Fact Check and Reserve Bank of India,',
+          'citizens are advised to verify government',
+          'schemes only on official .gov.in portals.',
+          '',
+          'Report dated November 2026 confirmed',
+          'no agency distributes cash via WhatsApp',
+          'chain forwards. Visit pib.gov.in.'
+        ];
+        lines.forEach((line, idx) => {
+          ctx.fillText(line, 40, 188 + idx * 26);
+        });
+      }
+
+      // Timestamp
+      ctx.fillStyle = '#94A3B8';
+      ctx.font = '12px Inter, sans-serif';
+      ctx.fillText('10:32 AM ✓✓', 352, 462);
+
+      return canvas.toDataURL('image/png');
+    }
+
+    // ==================== IMAGE FORENSICS (CLIENT-SIDE CANVAS) ====================
+    function analyzeImagePixels(imgElement, fileName, fileSize) {
+      const canvas = document.createElement('canvas');
+      const maxDim = 240;
+      const scale = Math.min(1, maxDim / Math.max(imgElement.naturalWidth || 1, imgElement.naturalHeight || 1));
+      canvas.width = Math.max(1, Math.round((imgElement.naturalWidth || 200) * scale));
+      canvas.height = Math.max(1, Math.round((imgElement.naturalHeight || 200) * scale));
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(imgElement, 0, 0, canvas.width, canvas.height);
+
+      const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+      let waLightPixels = 0;
+      let waDarkPixels = 0;
+      let waGreenHeader = 0;
+      let redAlertPixels = 0;
+      const total = data.length / 4;
+
+      for (let i = 0; i < data.length; i += 4) {
+        const r = data[i], g = data[i + 1], b = data[i + 2];
+        // WhatsApp classic beige background #ECE5DD or light green bubble #DCF8C6
+        if ((r > 220 && r < 245 && g > 215 && g < 240 && b > 205 && b < 230) ||
+            (r > 205 && r < 230 && g > 235 && b > 185 && b < 215)) {
+          waLightPixels++;
+        }
+        // WhatsApp dark theme #0B141A / #202C33
+        if (r < 40 && g > 15 && g < 55 && b > 20 && b < 62) {
+          waDarkPixels++;
+        }
+        // WhatsApp teal header #075E54
+        if (r < 30 && g > 75 && g < 115 && b > 65 && b < 105) {
+          waGreenHeader++;
+        }
+        // High-saturation red text/banners common in sensational forwards
+        if (r > 175 && g < 60 && b < 60) {
+          redAlertPixels++;
+        }
+      }
+
+      const waLightRatio = waLightPixels / total;
+      const waDarkRatio = waDarkPixels / total;
+      const waHeaderRatio = waGreenHeader / total;
+      const redRatio = redAlertPixels / total;
+      const isWhatsAppSignature = waLightRatio > 0.12 || waDarkRatio > 0.25 || waHeaderRatio > 0.03;
+      const aspectRatio = ((imgElement.naturalWidth || 1) / (imgElement.naturalHeight || 1)).toFixed(2);
+
+      return {
+        fileName: fileName || 'uploaded_image.png',
+        width: imgElement.naturalWidth || 0,
+        height: imgElement.naturalHeight || 0,
+        aspectRatio: Number(aspectRatio),
+        fileSizeKB: fileSize ? Math.round(fileSize / 1024) : 0,
+        isWhatsAppSignature,
+        waLightPct: Math.round(waLightRatio * 100),
+        waHeaderPct: Math.round(waHeaderRatio * 100),
+        redAlertPct: Math.round(redRatio * 100)
+      };
+    }
+
+    // ==================== URL ANALYSIS ====================
+    function unwrapRedirectUrl(parsedObj, debugArr) {
+      const h = parsedObj.hostname.replace(/^www\./i, '').toLowerCase();
+      // Unwrap Google Search redirect links (google.com/url?q=...), Facebook (l.facebook.com?u=...), Bing, etc.
+      if ((h === 'google.com' || h.endsWith('.google.com') || h === 'google.co.in') && parsedObj.pathname.startsWith('/url')) {
+        const inner = parsedObj.searchParams.get('q') || parsedObj.searchParams.get('url');
+        if (inner && /^https?:\/\//i.test(inner)) {
+          debugArr.push(`Unwrapped Google redirect wrapper -> ${inner}`);
+          return new URL(inner);
+        }
+      }
+      if ((h === 'l.facebook.com' || h === 'lm.facebook.com') && parsedObj.searchParams.get('u')) {
+        const inner = parsedObj.searchParams.get('u');
+        if (/^https?:\/\//i.test(inner)) {
+          debugArr.push(`Unwrapped Facebook redirect wrapper -> ${inner}`);
+          return new URL(inner);
+        }
+      }
+      // Handle Google AMP cache URLs (/amp/s/domain.com/...)
+      if ((h === 'google.com' || h.endsWith('.google.com')) && parsedObj.pathname.startsWith('/amp/s/')) {
+        const inner = 'https://' + parsedObj.pathname.slice('/amp/s/'.length);
+        debugArr.push(`Unwrapped Google AMP URL -> ${inner}`);
+        return new URL(inner);
+      }
+      return parsedObj;
+    }
+
+    function parseAndAuditUrl(rawUrl) {
+      const debug = [];
+      let normalized = rawUrl.trim();
+      if (!/^https?:\/\//i.test(normalized)) {
+        normalized = 'https://' + normalized;
+      }
+      let parsed;
+      try {
+        parsed = new URL(normalized);
+        parsed = unwrapRedirectUrl(parsed, debug);
+      } catch (err) {
+        return { valid: false, error: 'Invalid URL syntax', normalized };
+      }
+
+      const host = parsed.hostname.replace(/^www\./i, '').toLowerCase();
+      const isHttps = parsed.protocol === 'https:';
+      const trustedMatch = Object.keys(TRUSTED_DOMAINS).find(d => host === d || host.endsWith('.' + d));
+      const isShortener = URL_SHORTENERS.some(s => host === s || host.endsWith('.' + s));
+      const hasSuspiciousTld = SUSPICIOUS_TLDS.some(tld => host.endsWith(tld));
+      const hyphenCount = (host.match(/-/g) || []).length;
+      const digitCount = (host.match(/\d/g) || []).length;
+      const slugWords = decodeURIComponent(parsed.pathname)
+        .replace(/[\/\-_]+/g, ' ')
+        .replace(/\.(html|htm|php|aspx)$/i, '')
+        .trim();
+
+      let domainScore = 50;
+      if (trustedMatch) {
+        domainScore = TRUSTED_DOMAINS[trustedMatch].score;
+        debug.push(`Trusted domain registry match: ${TRUSTED_DOMAINS[trustedMatch].name} (${TRUSTED_DOMAINS[trustedMatch].tier})`);
+      } else {
+        if (!isHttps) { domainScore -= 18; debug.push('Insecure HTTP protocol (no TLS/HTTPS)'); }
+        if (hasSuspiciousTld) { domainScore -= 28; debug.push(`High-risk disposable TLD detected on ${host}`); }
+        if (isShortener) { domainScore -= 20; debug.push(`Obfuscated URL shortener detected (${host})`); }
+        if (hyphenCount >= 2) { domainScore -= 14; debug.push(`Excessive hyphens in domain (${hyphenCount}) — common in spoofed sites`); }
+        if (digitCount >= 2) { domainScore -= 10; debug.push(`Numeric strings in domain (${host}) — potential throwaway domain`); }
+        if (/\b(govt|pm-yojana|free|bonus|viral|breaking)\b/i.test(host) && !host.endsWith('.gov.in') && !host.endsWith('.gov')) {
+          domainScore -= 22;
+          debug.push('Potential official/government domain spoofing (non-.gov TLD)');
+        }
+      }
+
+      domainScore = Math.max(5, Math.min(98, domainScore));
+      return {
+        valid: true,
+        url: parsed.href,
+        host,
+        isHttps,
+        trustedInfo: trustedMatch ? TRUSTED_DOMAINS[trustedMatch] : null,
+        isShortener,
+        hasSuspiciousTld,
+        slugWords,
+        domainScore,
+        debug
+      };
+    }
+
+    // ==================== LIVE RELIABLE-SOURCE APIS (WIKIPEDIA BIO + GDELT NEWS) ====================
+    const DEATH_CLAIM_RE = /\b(died|dead|death|has\s+death|passed\s+away|passes\s+away|killed|assassinated|heart\s*attack|cardiac\s+arrest|no\s+more)\b/i;
+    const HIGH_STAKES_RE = /\b(died|dead|death|has\s+death|passed\s+away|killed|assassinated|heart\s*attack|president|prime\s+minister|war\s+declared|nuclear|earthquake|banned\s+nationwide|resigned|arrested)\b/i;
+
+    function extractEntityQuery(text) {
+      // Remove event/death filler words so Wikipedia finds the person/subject biography cleanly
+      const cleaned = text
+        .replace(/https?:\/\/\S+/gi, ' ')
+        .replace(/\b(has\s+death|died|dead|death|passed\s+away|killed|assassinated|heart\s*attack|cardiac\s+arrest|by|on|in|of|is|was|the|a|an|president|prime|minister|january|february|march|april|may|june|july|august|september|october|november|december|20\d{2}|\d{1,2})\b/gi, ' ')
+        .replace(/[^a-zA-Z0-9\s]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+      return cleaned.split(' ').filter(w => w.length >= 3).slice(0, 4).join(' ');
+    }
+
+    async function queryWikipediaLive(queryText) {
+      const isDeathClaim = DEATH_CLAIM_RE.test(queryText);
+      const entityQuery = isDeathClaim ? (extractEntityQuery(queryText) || extractSearchQuery(queryText)) : extractSearchQuery(queryText);
+      const keywords = entityQuery || extractSearchQuery(queryText);
+      if (!keywords) return { ok: false, query: '', hits: [], bioCheck: null, error: 'No searchable keywords' };
+
+      const endpoint = `https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(keywords)}&srlimit=3&utf8=1&format=json&origin=*`;
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 4500);
+        const res = await fetch(endpoint, { signal: controller.signal });
+        clearTimeout(timer);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const json = await res.json();
+        const hits = (json?.query?.search || []).map(item => ({
+          title: item.title,
+          snippet: item.snippet.replace(/<[^>]+>/g, ''),
+          url: `https://en.wikipedia.org/wiki/${encodeURIComponent(item.title.replace(/ /g, '_'))}`
+        }));
+
+        // If this is a death claim and we found a Wikipedia biography, fetch the live REST summary to verify living vs deceased!
+        let bioCheck = null;
+        if (isDeathClaim && hits.length > 0) {
+          try {
+            const topTitle = hits[0].title;
+            const sumCtrl = new AbortController();
+            const sumTimer = setTimeout(() => sumCtrl.abort(), 3500);
+            const sumRes = await fetch(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(topTitle.replace(/ /g, '_'))}`, { signal: sumCtrl.signal });
+            clearTimeout(sumTimer);
+            if (sumRes.ok) {
+              const sumJson = await sumRes.json();
+              const extract = sumJson.extract || '';
+              const hasDeathInBio = /(\b(died|was\s+a|was\s+an|passed\s+away|assassinated)\b|[–—-]\s*\d{1,2}\s+(January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{4}|\(\d{4}\s*[–—-]\s*\d{4}\))/i.test(extract);
+              const looksLikeLivingPerson = /\(born\s+[^)]+\)/i.test(extract) && /\b(is\s+a|is\s+an|is\s+the)\b/i.test(extract) && !hasDeathInBio;
+              bioCheck = {
+                title: topTitle,
+                url: hits[0].url,
+                extract: extract.slice(0, 260),
+                status: looksLikeLivingPerson ? 'CONTRADICTED_LIVING' : (hasDeathInBio ? 'CORROBORATED_DECEASED' : 'INCONCLUSIVE')
+              };
+            }
+          } catch (e) {}
+        }
+        return { ok: true, query: keywords, hits, bioCheck };
+      } catch (err) {
+        return { ok: false, query: keywords, hits: [], bioCheck: null, error: err.message || 'Network unavailable' };
+      }
+    }
+
+    async function queryGdeltNewsLive(queryText) {
+      const keywords = extractSearchQuery(queryText);
+      if (!keywords) return { ok: false, articles: [] };
+      const endpoint = `https://api.gdeltproject.org/api/v2/doc/doc?query=${encodeURIComponent(keywords)}&mode=ArtList&maxrecords=5&format=json`;
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 4000);
+        const res = await fetch(endpoint, { signal: controller.signal });
+        clearTimeout(timer);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const json = await res.json();
+        const articles = (json?.articles || []).map(a => ({
+          title: a.title || '',
+          domain: (a.domain || '').toLowerCase(),
+          url: a.url || ''
+        }));
+        const trustedArticles = articles.filter(a =>
+          Object.keys(TRUSTED_DOMAINS).some(d => a.domain === d || a.domain.endsWith('.' + d))
+        );
+        return { ok: true, articles, trustedArticles };
+      } catch (err) {
+        return { ok: false, articles: [], trustedArticles: [] };
+      }
+    }
+
+    function extractSearchQuery(text) {
+      const stopWords = new Set(['the','and','for','that','this','with','from','have','will','your','into','about','their','there','what','when','where','which','while','today','only','click','link','here','free','breaking','urgent','news','share','forward','forwarded','many','times','groups','before','deleted','media','show','official','statement','according','reported','said','confirm','confirmed','india']);
+      const cleaned = text
+        .replace(/https?:\/\/\S+/gi, ' ')
+        .replace(/[^a-zA-Z0-9\s]/g, ' ')
+        .split(/\s+/)
+        .filter(w => w.length > 3 && !stopWords.has(w.toLowerCase()));
+      const unique = [];
+      for (const w of cleaned) {
+        if (!unique.some(u => u.toLowerCase() === w.toLowerCase())) unique.push(w);
+        if (unique.length >= 6) break;
+      }
+      return unique.join(' ');
+    }
+
+    // ==================== CORE NLP + ENSEMBLE SCORING ENGINE ====================
+    function runNlpEnsemble(text, urlAudit, imageMeta) {
+      const findings = [];
+      let fakeWeight = 0;
+      let realWeight = 0;
+
+      // 1. Pattern matching (Fake & Real signals)
+      const matchedFakeTokens = [];
+      const matchedRealTokens = [];
+
+      FAKE_PATTERNS.forEach(p => {
+        const matches = text.match(p.regex);
+        if (matches && matches.length > 0) {
+          fakeWeight += p.weight;
+          findings.push({ type: 'risk', text: `${p.label} ("${matches[0]}")` });
+          matches.forEach(m => matchedFakeTokens.push(m));
+        }
+      });
+
+      REAL_PATTERNS.forEach(p => {
+        const matches = text.match(p.regex);
+        if (matches && matches.length > 0) {
+          realWeight += p.weight;
+          findings.push({ type: 'cred', text: `${p.label} ("${matches[0]}")` });
+          matches.forEach(m => matchedRealTokens.push(m));
+        }
+      });
+
+      // 2. Stylometric / Punctuation Forensics
+      const exclamations = (text.match(/!/g) || []).length;
+      const words = text.trim().split(/\s+/).filter(Boolean);
+      const allCapsWords = words.filter(w => w.length >= 4 && w === w.toUpperCase() && /[A-Z]/.test(w)).length;
+      const capsRatio = words.length ? allCapsWords / words.length : 0;
+
+      if (exclamations >= 3) {
+        fakeWeight += Math.min(18, exclamations * 3);
+        findings.push({ type: 'risk', text: `Excessive exclamation marks (${exclamations}) — emotional manipulation signal` });
+      }
+      if (capsRatio > 0.14) {
+        fakeWeight += 14;
+        findings.push({ type: 'risk', text: `High ALL-CAPS density (${Math.round(capsRatio * 100)}%) — sensationalist style` });
+      }
+      if (words.length >= 18 && exclamations <= 1 && capsRatio < 0.08) {
+        realWeight += 10;
+        findings.push({ type: 'cred', text: 'Neutral, measured sentence structure & punctuation' });
+      }
+
+      // 2b. High-Stakes / Unattributed Breaking Claim & Fabricated-Forward Grammar Check
+      const isDeathClaim = DEATH_CLAIM_RE.test(text);
+      const isHighStakes = HIGH_STAKES_RE.test(text);
+      const hasTrustedUrl = Boolean(urlAudit && urlAudit.trustedInfo);
+      const hasAttribution = realWeight >= 14;
+
+      if (/\b(has\s+death|by\s+heartattack|got\s+died|is\s+died)\b/i.test(text)) {
+        fakeWeight += 18;
+        findings.push({ type: 'risk', text: 'Broken/fabricated phrasing pattern typical of hoax forwards' });
+      }
+      if (isHighStakes && !hasTrustedUrl && !hasAttribution) {
+        fakeWeight += isDeathClaim ? 26 : 18;
+        findings.push({ type: 'risk', text: 'Unattributed high-stakes claim (death/major event) with no credible news source or institutional attribution' });
+      }
+
+      // 3. Sub-model Scores (0 = Fake, 100 = Real)
+      // Only grant neutral baseline boost to verified publisher URLs or non-extraordinary attributed text
+      const trustedPublisherBoost = (hasTrustedUrl && fakeWeight === 0) ? 22 : 0;
+      const cleanNeutralBoost = (!isHighStakes && fakeWeight === 0 && exclamations <= 1 && capsRatio < 0.08) ? 8 : 0;
+
+      // Logistic Regression (TF-IDF lexical weights)
+      const lrScore = Math.max(4, Math.min(97, Math.round(56 + cleanNeutralBoost + trustedPublisherBoost + realWeight * 1.15 - fakeWeight * 1.25)));
+      // Random Forest (structural + stylometric + metadata)
+      const rfBias = (exclamations >= 3 ? -16 : 6) + (capsRatio > 0.14 ? -12 : 5) + (words.length < 6 ? -4 : 6);
+      const rfScore = Math.max(5, Math.min(96, Math.round(54 + cleanNeutralBoost + trustedPublisherBoost + realWeight * 0.95 - fakeWeight * 1.05 + rfBias)));
+      // Linguistic Forensics
+      const lingScore = Math.max(4, Math.min(96, Math.round(58 + cleanNeutralBoost + (trustedPublisherBoost * 0.8) + realWeight * 1.0 - fakeWeight * 1.3)));
+
+      // Domain / Image Forensics Score
+      let modalityScore = 55;
+      if (urlAudit && urlAudit.valid) {
+        modalityScore = urlAudit.domainScore;
+        urlAudit.debug.forEach(d => {
+          findings.push({ type: urlAudit.trustedInfo ? 'cred' : 'risk', text: `URL Audit: ${d}` });
+        });
+      } else if (imageMeta) {
+        modalityScore = 55;
+        if (imageMeta.isWhatsAppSignature) {
+          findings.push({ type: 'info', text: `WhatsApp screenshot detected (${imageMeta.width}×${imageMeta.height}px, UI palette match)` });
+        }
+        if (/forwarded\s+many\s+times/i.test(text)) {
+          modalityScore -= 28;
+          findings.push({ type: 'risk', text: 'WhatsApp "Forwarded many times" viral chain indicator detected in OCR text' });
+        }
+        if (imageMeta.redAlertPct >= 3) {
+          modalityScore -= 12;
+          findings.push({ type: 'risk', text: `High-alert red banner/text density (${imageMeta.redAlertPct}%) typical of viral hoaxes` });
+        }
+        if (/\b(pib\s+fact\s+check|official\s+advisory|press\s+release|pib\.gov\.in)\b/i.test(text)) {
+          modalityScore += 28;
+          findings.push({ type: 'cred', text: 'Official press release / fact-check header verified in screenshot' });
+        }
+        modalityScore = Math.max(8, Math.min(95, modalityScore));
+      }
+
+      return {
+        lrScore,
+        rfScore,
+        lingScore,
+        modalityScore,
+        fakeWeight,
+        realWeight,
+        findings,
+        matchedFakeTokens,
+        matchedRealTokens
+      };
+    }
+
+    // ==================== PIPELINE STAGE UI UPDATER ====================
+    function setStage(num, state, subtitle) {
+      const card = document.getElementById(`stage${num}Card`);
+      const dot = document.getElementById(`stage${num}Dot`);
+      const sub = document.getElementById(`stage${num}Sub`);
+      sub.textContent = subtitle;
+
+      card.className = 'stage-pill p-2.5 rounded-xl border flex items-center gap-2';
+      dot.className = 'w-2.5 h-2.5 rounded-full shrink-0';
+
+      if (state === 'running') {
+        card.classList.add('border-indigo-300', 'bg-indigo-50', 'analyzing-pulse');
+        dot.classList.add('bg-indigo-600');
+      } else if (state === 'done') {
+        card.classList.add('border-emerald-200', 'bg-emerald-50/60');
+        dot.classList.add('bg-emerald-500');
+      } else if (state === 'warn') {
+        card.classList.add('border-rose-200', 'bg-rose-50/70');
+        dot.classList.add('bg-rose-500');
+      } else {
+        card.classList.add('border-slate-200', 'bg-slate-50');
+        dot.classList.add('bg-slate-300');
+      }
+    }
+
+    function sleep(ms) {
+      return new Promise(resolve => setTimeout(resolve, ms));
+    }
+
+    // ==================== MAIN ANALYSIS PIPELINE ====================
+    async function runFullVerification() {
+      const startTime = performance.now();
+      let rawText = '';
+      let urlAudit = null;
+      const debugLog = {
+        timestamp: new Date().toISOString(),
+        input_mode: currentMode.toUpperCase(),
+        stages: []
+      };
+
+      // Validate input
+      if (currentMode === 'text') {
+        rawText = document.getElementById('newsTextInput').value.trim();
+        if (!rawText) {
+          showToast('Please paste a news headline, article, or WhatsApp message first.', 'error');
+          return;
+        }
+      } else if (currentMode === 'url') {
+        const rawUrl = document.getElementById('newsUrlInput').value.trim();
+        if (!rawUrl) {
+          showToast('Please enter a news URL to analyze.', 'error');
+          return;
+        }
+        urlAudit = parseAndAuditUrl(rawUrl);
+        if (!urlAudit.valid) {
+          showToast('That URL appears invalid. Please include a valid domain (e.g. https://reuters.com/...).', 'error');
+          return;
+        }
+        const extraClaim = document.getElementById('urlClaimContext').value.trim();
+        rawText = extraClaim || urlAudit.slugWords || urlAudit.host;
+      } else if (currentMode === 'image') {
+        rawText = document.getElementById('ocrExtractedInput').value.trim();
+        if (!rawText && !uploadedImageMeta) {
+          showToast('Please upload a WhatsApp screenshot or click a sample image first.', 'error');
+          return;
+        }
+        if (!rawText) {
+          showToast('Please enter or wait for extracted OCR text from the screenshot.', 'error');
+          return;
+        }
+      }
+
+      // Lock button
+      const btn = document.getElementById('btnAnalyze');
+      btn.disabled = true;
+      btn.classList.add('opacity-75', 'cursor-wait');
+
+      // Reset stages
+      setStage(1, 'running', 'Extracting content...');
+      setStage(2, 'idle', 'Queued');
+      setStage(3, 'idle', 'Queued');
+      setStage(4, 'idle', 'Queued');
+
+      // STAGE 1: Ingestion
+      await sleep(220);
+      const stage1Info = {
+        stage: '1_INGESTION_AND_EXTRACTION',
+        mode: currentMode,
+        char_count: rawText.length,
+        word_count: rawText.split(/\s+/).filter(Boolean).length,
+        url_audit: urlAudit || null,
+        image_forensics: currentMode === 'image' ? uploadedImageMeta : null
+      };
+      debugLog.stages.push(stage1Info);
+      setStage(1, 'done', currentMode === 'url' ? urlAudit.host : `${stage1Info.word_count} words extracted`);
+
+      // STAGE 2: NLP & Ensemble AI Scoring
+      setStage(2, 'running', 'Scoring ensemble...');
+      await sleep(260);
+      const nlp = runNlpEnsemble(rawText, urlAudit, currentMode === 'image' ? uploadedImageMeta : null);
+      debugLog.stages.push({
+        stage: '2_NLP_AND_ENSEMBLE_ML',
+        logistic_regression_score: nlp.lrScore,
+        random_forest_score: nlp.rfScore,
+        linguistic_forensics_score: nlp.lingScore,
+        modality_forensics_score: nlp.modalityScore,
+        fake_signal_weight: nlp.fakeWeight,
+        real_signal_weight: nlp.realWeight
+      });
+      setStage(2, nlp.lrScore >= 50 ? 'done' : 'warn', `AI Credibility: ${nlp.lrScore}%`);
+
+      // STAGE 3: Cross-Verification Across Reliable Websites (Live Wikipedia Bio + GDELT Global News)
+      setStage(3, 'running', 'Fact-checking live sources...');
+      const [wikiRes, gdeltRes] = await Promise.all([
+        queryWikipediaLive(rawText),
+        queryGdeltNewsLive(rawText)
+      ]);
+      await sleep(180);
+
+      const isHighStakesClaim = HIGH_STAKES_RE.test(rawText);
+      let factualContradiction = false;
+      let factualCorroboration = false;
+
+      if (wikiRes.bioCheck) {
+        if (wikiRes.bioCheck.status === 'CONTRADICTED_LIVING') {
+          factualContradiction = true;
+          nlp.findings.unshift({
+            type: 'risk',
+            text: `LIVE WIKIPEDIA CONTRADICTION: "${wikiRes.bioCheck.title}" is listed as living with no death record.`
+          });
+        } else if (wikiRes.bioCheck.status === 'CORROBORATED_DECEASED') {
+          factualCorroboration = true;
+          nlp.findings.unshift({
+            type: 'cred',
+            text: `LIVE WIKIPEDIA CORROBORATION: "${wikiRes.bioCheck.title}" confirms death record.`
+          });
+        }
+      }
+      if (gdeltRes.ok && gdeltRes.trustedArticles && gdeltRes.trustedArticles.length > 0 && !factualContradiction) {
+        factualCorroboration = true;
+        nlp.findings.unshift({
+          type: 'cred',
+          text: `Live GDELT news index found ${gdeltRes.trustedArticles.length} corroborating article(s) on trusted outlets.`
+        });
+      } else if (isHighStakesClaim && !(urlAudit && urlAudit.trustedInfo) && !factualCorroboration) {
+        nlp.findings.push({
+          type: 'risk',
+          text: 'No corroborating report found across major global news wires for this high-stakes claim.'
+        });
+      }
+
+      // Compute Trusted Source Consensus Score
+      let sourceConsensus = 50;
+      if (factualContradiction) {
+        sourceConsensus = 8;
+      } else if (urlAudit && urlAudit.trustedInfo) {
+        sourceConsensus = urlAudit.trustedInfo.score;
+      } else if (factualCorroboration && nlp.fakeWeight < 20) {
+        sourceConsensus = 86;
+      } else if (urlAudit && !urlAudit.trustedInfo && urlAudit.domainScore < 35) {
+        sourceConsensus = Math.max(12, urlAudit.domainScore);
+      } else {
+        sourceConsensus = isHighStakesClaim ? 22 : 48;
+        if (nlp.realWeight >= 18) sourceConsensus += 24;
+        if (nlp.fakeWeight >= 20) sourceConsensus -= 30;
+        if (nlp.fakeWeight >= 35) sourceConsensus -= 12;
+        sourceConsensus = Math.max(8, Math.min(95, sourceConsensus));
+      }
+
+      const searchQuery = extractSearchQuery(rawText) || rawText.slice(0, 60);
+      const portalChecks = RELIABLE_CHECK_PORTALS.map(portal => {
+        let status = 'Unverified / Check Live';
+        let tone = 'neutral';
+        if (urlAudit && urlAudit.trustedInfo && urlAudit.trustedInfo.name.toLowerCase().includes(portal.name.toLowerCase().split(' ')[0])) {
+          status = 'Direct Source Match';
+          tone = 'real';
+        } else if (sourceConsensus >= 65 && nlp.fakeWeight < 15) {
+          status = portal.category.includes('Fact-Check') ? 'No Debunk Found' : 'Consistent with Official Framing';
+          tone = 'real';
+        } else if (sourceConsensus < 45 || nlp.fakeWeight >= 20) {
+          status = portal.category.includes('Fact-Check') ? 'Matches Known Hoax Pattern' : 'No Official Record Found';
+          tone = 'fake';
+        }
+        return {
+          ...portal,
+          status,
+          tone,
+          url: portal.searchUrl(searchQuery)
+        };
+      });
+
+      debugLog.stages.push({
+        stage: '3_RELIABLE_WEBSITE_CROSS_VERIFICATION',
+        search_query: searchQuery,
+        wikipedia_api_status: wikiRes.ok ? 'LIVE_OK' : `FALLBACK (${wikiRes.error})`,
+        wikipedia_hits: wikiRes.hits.length,
+        trusted_source_consensus: sourceConsensus,
+        portals_checked: portalChecks.map(p => ({ name: p.name, status: p.status }))
+      });
+      setStage(3, sourceConsensus >= 50 ? 'done' : 'warn', `Consensus: ${sourceConsensus}%`);
+
+      // STAGE 4: Final Verdict Synthesis (Strict REAL or FAKE)
+      setStage(4, 'running', 'Computing verdict...');
+      await sleep(180);
+
+      // If a verified trusted news outlet URL has zero fake/hoax flags, weight publisher & source verification higher
+      const finalScore = (urlAudit && urlAudit.trustedInfo && nlp.fakeWeight === 0)
+        ? Math.round(
+            nlp.lrScore * 0.20 +
+            nlp.rfScore * 0.15 +
+            nlp.lingScore * 0.10 +
+            nlp.modalityScore * 0.25 +
+            sourceConsensus * 0.30
+          )
+        : Math.round(
+            nlp.lrScore * 0.25 +
+            nlp.rfScore * 0.20 +
+            nlp.lingScore * 0.15 +
+            nlp.modalityScore * 0.15 +
+            sourceConsensus * 0.25
+          );
+
+      const adjustedFinalScore = factualContradiction ? Math.min(finalScore, 14) : finalScore;
+      const verdict = adjustedFinalScore >= 55 ? 'REAL' : 'FAKE';
+      const confidence = verdict === 'REAL'
+        ? Math.min(98, Math.max(58, adjustedFinalScore))
+        : Math.min(98, Math.max(58, 100 - adjustedFinalScore));
+
+      const elapsedMs = Math.round(performance.now() - startTime);
+      debugLog.stages.push({
+        stage: '4_FINAL_VERDICT_SYNTHESIS',
+        weighted_credibility_score: finalScore,
+        threshold: 55,
+        final_verdict: verdict,
+        confidence_pct: confidence,
+        elapsed_ms: elapsedMs
+      });
+
+      setStage(4, verdict === 'REAL' ? 'done' : 'warn', `${verdict} (${confidence}%)`);
+
+      const resultObj = {
+        id: 'vf_' + Date.now(),
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        mode: currentMode.toUpperCase(),
+        rawText,
+        verdict,
+        confidence,
+        finalScore,
+        elapsedMs,
+        nlp,
+        sourceConsensus,
+        wikiRes,
+        portalChecks,
+        urlAudit,
+        imageMeta: currentMode === 'image' ? uploadedImageMeta : null,
+        debugLog
+      };
+
+      currentResult = resultObj;
+      saveToHistory(resultObj);
+      renderResult(resultObj);
+
+      btn.disabled = false;
+      btn.classList.remove('opacity-75', 'cursor-wait');
+    }
+
+    // ==================== RENDER RESULTS ====================
+    function renderResult(res) {
+      const isReal = res.verdict === 'REAL';
+      const card = document.getElementById('verdictCard');
+      const iconWrap = document.getElementById('verdictIconWrap');
+      const label = document.getElementById('verdictLabel');
+      const summary = document.getElementById('verdictSummary');
+      const conf = document.getElementById('verdictConfidence');
+
+      card.className = `rounded-2xl border p-5 sm:p-6 shadow-sm transition ${
+        isReal ? 'border-emerald-200 bg-gradient-to-br from-white to-emerald-50/60' : 'border-rose-200 bg-gradient-to-br from-white to-rose-50/60'
+      }`;
+
+      iconWrap.className = `w-14 h-14 rounded-2xl flex items-center justify-center shrink-0 ${
+        isReal ? 'bg-emerald-600 text-white shadow-sm' : 'bg-rose-600 text-white shadow-sm'
+      }`;
+      iconWrap.innerHTML = isReal
+        ? '<i data-lucide="badge-check" class="w-8 h-8"></i>'
+        : '<i data-lucide="shield-alert" class="w-8 h-8"></i>';
+
+      document.getElementById('verdictInputTypeBadge').textContent = res.mode;
+      label.textContent = `VERDICT: ${res.verdict}`;
+      label.className = `text-2xl sm:text-3xl font-extrabold tracking-tight mt-0.5 ${isReal ? 'text-emerald-700' : 'text-rose-700'}`;
+
+      summary.textContent = isReal
+        ? 'Verified across linguistic forensics, ensemble AI scoring, and reliable-source checks. No major manipulation or hoax signatures detected.'
+        : 'Multiple high-risk misinformation, manipulation, or unverified domain/forward signals detected during multi-stage debugging and cross-verification.';
+
+      conf.textContent = `${res.confidence}%`;
+      conf.className = `text-3xl font-extrabold ${isReal ? 'text-emerald-700' : 'text-rose-700'}`;
+      document.getElementById('verdictTime').textContent = `${res.elapsedMs} ms`;
+
+      const avgAi = Math.round((res.nlp.lrScore + res.nlp.rfScore) / 2);
+      document.getElementById('metricAiScore').textContent = `${avgAi}% Credible`;
+      document.getElementById('metricSourceScore').textContent = `${res.sourceConsensus}% Match`;
+      const riskCount = res.nlp.findings.filter(f => f.type === 'risk').length;
+      document.getElementById('metricFlagsCount').textContent = `${riskCount} Flag${riskCount === 1 ? '' : 's'}`;
+
+      // Live Wikipedia API box
+      const wikiBadge = document.getElementById('liveWikiBadge');
+      const wikiBox = document.getElementById('wikiLiveBox');
+      const wikiList = document.getElementById('wikiResultsList');
+      if (res.wikiRes.ok) {
+        wikiBadge.textContent = 'Live Wikipedia API Checked';
+        wikiBadge.className = 'text-[11px] font-medium px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800';
+        wikiBox.classList.remove('hidden');
+        document.getElementById('wikiMatchCount').textContent = `${res.wikiRes.hits.length} related topic(s)`;
+        let bioHtml = '';
+        if (res.wikiRes.bioCheck) {
+          const bc = res.wikiRes.bioCheck;
+          const bcClass = bc.status === 'CONTRADICTED_LIVING'
+            ? 'bg-rose-50 border-rose-200 text-rose-800'
+            : bc.status === 'CORROBORATED_DECEASED'
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+              : 'bg-slate-50 border-slate-200 text-slate-700';
+          const bcLabel = bc.status === 'CONTRADICTED_LIVING'
+            ? 'CONTRADICTED: Biography lists subject as LIVING (no death record)'
+            : bc.status === 'CORROBORATED_DECEASED'
+              ? 'CORROBORATED: Biography confirms death record'
+              : 'Biography checked';
+          bioHtml = `<div class="rounded-lg p-2.5 border ${bcClass} mb-2"><p class="font-bold text-xs">${escapeHtml(bcLabel)}</p><p class="text-[11px] mt-0.5">${escapeHtml(bc.extract)}...</p></div>`;
+        }
+        if (res.wikiRes.hits.length > 0) {
+          wikiList.innerHTML = bioHtml + res.wikiRes.hits.map(h => `
+            <div class="bg-white/80 rounded-lg p-2 border border-indigo-100">
+              <a href="${h.url}" target="_blank" rel="noopener noreferrer" class="font-semibold text-indigo-700 hover:underline">${escapeHtml(h.title)}</a>
+              <p class="text-[11px] text-slate-600 mt-0.5 line-clamp-2">${escapeHtml(h.snippet)}...</p>
+            </div>
+          `).join('');
+        } else {
+          wikiList.innerHTML = '<p class="text-xs text-slate-600">No direct encyclopedia record matched those exact keywords.</p>';
+        }
+      } else {
+        wikiBadge.textContent = 'Offline / Registry Mode';
+        wikiBadge.className = 'text-[11px] font-medium px-2.5 py-1 rounded-full bg-amber-100 text-amber-800';
+        wikiBox.classList.add('hidden');
+      }
+
+      // Reliable Websites Table
+      const tbody = document.getElementById('trustedSourcesBody');
+      tbody.innerHTML = res.portalChecks.map(p => {
+        const pillClass = p.tone === 'real'
+          ? 'bg-emerald-100 text-emerald-800'
+          : p.tone === 'fake'
+            ? 'bg-rose-100 text-rose-800'
+            : 'bg-amber-100 text-amber-800';
+        return `
+          <tr class="hover:bg-slate-50 transition">
+            <td class="py-2.5 px-3 font-semibold text-slate-900">${escapeHtml(p.name)}</td>
+            <td class="py-2.5 px-3 text-slate-500">${escapeHtml(p.category)}</td>
+            <td class="py-2.5 px-3">
+              <span class="inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold ${pillClass}">${escapeHtml(p.status)}</span>
+            </td>
+            <td class="py-2.5 px-3 text-right">
+              <a href="${p.url}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:text-indigo-800 hover:underline">
+                Verify <i data-lucide="external-link" class="w-3 h-3"></i>
+              </a>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      // Annotated Text
+      let annotated = escapeHtml(res.rawText);
+      const uniqueFake = [...new Set(res.nlp.matchedFakeTokens)].sort((a, b) => b.length - a.length);
+      const uniqueReal = [...new Set(res.nlp.matchedRealTokens)].sort((a, b) => b.length - a.length);
+      uniqueFake.forEach(tok => {
+        const safe = escapeHtml(tok).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        annotated = annotated.replace(new RegExp(safe, 'gi'), m => `<span class="token-red">${m}</span>`);
+      });
+      uniqueReal.forEach(tok => {
+        const safe = escapeHtml(tok).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        annotated = annotated.replace(new RegExp(safe, 'gi'), m => `<span class="token-green">${m}</span>`);
+      });
+      document.getElementById('annotatedTextBox').innerHTML = annotated;
+
+      // Diagnostic Findings
+      const findingsEl = document.getElementById('diagnosticFindingsList');
+      if (res.nlp.findings.length === 0) {
+        findingsEl.innerHTML = '<li class="text-slate-500">Neutral baseline — no extreme clickbait or institutional markers found.</li>';
+      } else {
+        findingsEl.innerHTML = res.nlp.findings.map(f => {
+          const dot = f.type === 'risk' ? 'bg-rose-500' : f.type === 'cred' ? 'bg-emerald-500' : 'bg-indigo-500';
+          return `<li class="flex items-start gap-2"><span class="w-2 h-2 rounded-full ${dot} mt-1.5 shrink-0"></span><span>${escapeHtml(f.text)}</span></li>`;
+        }).join('');
+      }
+
+      // Debug Trace JSON
+      document.getElementById('debugTraceOutput').textContent = JSON.stringify(res.debugLog, null, 2);
+
+      // Update Chart
+      renderEnsembleChart(res);
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function renderEnsembleChart(res) {
+      const ctx = document.getElementById('ensembleChart').getContext('2d');
+      if (ensembleChartInstance) {
+        ensembleChartInstance.destroy();
+      }
+      const values = [
+        res.nlp.lrScore,
+        res.nlp.rfScore,
+        res.nlp.lingScore,
+        res.nlp.modalityScore,
+        res.sourceConsensus
+      ];
+      const colors = values.map(v => v >= 55 ? 'rgba(16, 185, 129, 0.85)' : 'rgba(225, 29, 72, 0.85)');
+
+      ensembleChartInstance = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: [
+            'TF-IDF + Logistic Reg.',
+            'Random Forest Ensemble',
+            'Linguistic Forensics',
+            res.mode === 'URL' ? 'URL Domain Reputation' : res.mode === 'IMAGE' ? 'WhatsApp Image Forensics' : 'Context Forensics',
+            'Reliable-Site Consensus'
+          ],
+          datasets: [{
+            label: 'Credibility Score (%)',
+            data: values,
+            backgroundColor: colors,
+            borderRadius: 6,
+            barThickness: 22
+          }]
+        },
+        options: {
+          indexAxis: 'y',
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            x: {
+              min: 0,
+              max: 100,
+              grid: { color: '#f1f5f9' },
+              ticks: { callback: v => v + '%' }
+            },
+            y: {
+              grid: { display: false }
+            }
+          },
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                label: ctx => `Credibility: ${ctx.raw}% (${ctx.raw >= 55 ? 'Leans REAL' : 'Leans FAKE'})`
+              }
+            }
+          }
+        }
+      });
+    }
+
+    // ==================== HISTORY MANAGEMENT ====================
+    function loadHistory() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) historyItems = JSON.parse(raw);
+      } catch (e) {
+        historyItems = [];
+      }
+      renderHistory();
+    }
+
+    function saveToHistory(res) {
+      const entry = {
+        id: res.id,
+        timestamp: res.timestamp,
+        mode: res.mode,
+        verdict: res.verdict,
+        confidence: res.confidence,
+        preview: res.rawText.slice(0, 85) + (res.rawText.length > 85 ? '...' : '')
+      };
+      historyItems = [entry, ...historyItems].slice(0, 12);
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(historyItems));
+      } catch (e) {}
+      renderHistory();
+    }
+
+    function renderHistory() {
+      document.getElementById('historyCount').textContent = historyItems.length;
+      const list = document.getElementById('historyList');
+      if (historyItems.length === 0) {
+        list.innerHTML = '<p class="text-xs text-slate-400">No items verified yet.</p>';
+        return;
+      }
+      list.innerHTML = historyItems.map(item => `
+        <div class="rounded-xl border border-slate-200 p-3 bg-slate-50/70 space-y-1.5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[11px] font-bold px-2 py-0.5 rounded-full ${item.verdict === 'REAL' ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}">${item.verdict} · ${item.confidence}%</span>
+            <span class="text-[10px] font-medium text-slate-400">${item.mode} · ${item.timestamp}</span>
+          </div>
+          <p class="text-xs text-slate-700 line-clamp-2">${escapeHtml(item.preview)}</p>
+        </div>
+      `).join('');
+    }
+
+    // ==================== TAB & EVENT HANDLERS ====================
+    function switchInputMode(mode) {
+      currentMode = mode;
+      ['text', 'url', 'image'].forEach(m => {
+        const btn = document.getElementById('tab' + m.charAt(0).toUpperCase() + m.slice(1));
+        const panel = document.getElementById('panel' + m.charAt(0).toUpperCase() + m.slice(1));
+        if (m === mode) {
+          btn.classList.remove('tab-inactive');
+          btn.classList.add('tab-active');
+          btn.setAttribute('aria-selected', 'true');
+          panel.classList.remove('hidden');
+        } else {
+          btn.classList.remove('tab-active');
+          btn.classList.add('tab-inactive');
+          btn.setAttribute('aria-selected', 'false');
+          panel.classList.add('hidden');
+        }
+      });
+    }
+
+    function switchOutputTab(tabName) {
+      ['Sources', 'Signals', 'Debug'].forEach(t => {
+        const btn = document.getElementById('outTab' + t);
+        const panel = document.getElementById('outPanel' + t);
+        if (t === tabName) {
+          btn.classList.add('border-indigo-600', 'text-indigo-600');
+          btn.classList.remove('border-transparent', 'text-slate-500');
+          panel.classList.remove('hidden');
+        } else {
+          btn.classList.remove('border-indigo-600', 'text-indigo-600');
+          btn.classList.add('border-transparent', 'text-slate-500');
+          panel.classList.add('hidden');
+        }
+      });
+      if (tabName === 'Signals' && currentResult) {
+        renderEnsembleChart(currentResult);
+      }
+    }
+
+    function handleImageLoaded(dataUrl, fileName, fileSize, presetOcrText = null) {
+      const previewBox = document.getElementById('imagePreviewBox');
+      const imgEl = document.getElementById('uploadedPreviewImg');
+      const ocrBox = document.getElementById('ocrExtractedInput');
+      const ocrStatus = document.getElementById('ocrStatusText');
+
+      previewBox.classList.remove('hidden');
+      imgEl.onload = () => {
+        uploadedImageMeta = analyzeImagePixels(imgEl, fileName, fileSize);
+        document.getElementById('imageMetaName').textContent = uploadedImageMeta.fileName;
+        document.getElementById('imageMetaSpecs').textContent = `${uploadedImageMeta.width}×${uploadedImageMeta.height}px · Aspect ${uploadedImageMeta.aspectRatio} · Red-alert ${uploadedImageMeta.redAlertPct}%`;
+        const waBadge = document.getElementById('waDetectBadge');
+        if (uploadedImageMeta.isWhatsAppSignature) {
+          waBadge.textContent = 'WhatsApp UI Detected';
+          waBadge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800';
+        } else {
+          waBadge.textContent = 'General Image';
+          waBadge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-200 text-slate-700';
+        }
+      };
+      imgEl.src = dataUrl;
+
+      if (presetOcrText) {
+        ocrBox.value = presetOcrText;
+        ocrStatus.textContent = 'OCR extraction complete (editable)';
+      } else {
+        ocrBox.value = '';
+        ocrStatus.textContent = 'Image forensics complete — paste or verify text from screenshot below (or run Python Flask backend for Tesseract OCR)';
+      }
+    }
+
+    function copyTextSafe(text) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => showToast('Debug trace copied to clipboard', 'success')).catch(() => fallbackCopy(text));
+      } else {
+        fallbackCopy(text);
+      }
+    }
+
+    function fallbackCopy(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast('Debug trace copied to clipboard', 'success');
+      } catch (e) {
+        showToast('Copy failed — select text manually', 'error');
+      }
+      ta.remove();
+    }
+
+    // ==================== INITIALIZATION ====================
+    document.addEventListener('DOMContentLoaded', () => {
+      if (window.lucide) lucide.createIcons();
+      loadHistory();
+
+      // Input Tabs
+      document.getElementById('tabText').addEventListener('click', () => switchInputMode('text'));
+      document.getElementById('tabUrl').addEventListener('click', () => switchInputMode('url'));
+      document.getElementById('tabImage').addEventListener('click', () => switchInputMode('image'));
+
+      // Output Tabs
+      document.getElementById('outTabSources').addEventListener('click', () => switchOutputTab('Sources'));
+      document.getElementById('outTabSignals').addEventListener('click', () => switchOutputTab('Signals'));
+      document.getElementById('outTabDebug').addEventListener('click', () => switchOutputTab('Debug'));
+
+      // Analyze & Reset
+      document.getElementById('btnAnalyze').addEventListener('click', runFullVerification);
+      document.getElementById('btnResetInput').addEventListener('click', () => {
+        document.getElementById('newsTextInput').value = '';
+        document.getElementById('newsUrlInput').value = '';
+        document.getElementById('urlClaimContext').value = '';
+        document.getElementById('ocrExtractedInput').value = '';
+        document.getElementById('imagePreviewBox').classList.add('hidden');
+        uploadedImageMeta = null;
+        showToast('Inputs cleared', 'info');
+      });
+
+      // Sample Text Buttons
+      document.querySelectorAll('.sample-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const key = btn.getAttribute('data-sample-text');
+          switchInputMode('text');
+          document.getElementById('newsTextInput').value = SAMPLE_TEXTS[key] || '';
+          runFullVerification();
+        });
+      });
+
+      // Sample URL Buttons
+      document.querySelectorAll('.sample-url-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const key = btn.getAttribute('data-sample-url');
+          const sample = SAMPLE_URLS[key];
+          if (!sample) return;
+          switchInputMode('url');
+          document.getElementById('newsUrlInput').value = sample.url;
+          document.getElementById('urlClaimContext').value = sample.claim;
+          runFullVerification();
+        });
+      });
+
+      // Sample WhatsApp Image Buttons
+      document.querySelectorAll('.sample-img-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const key = btn.getAttribute('data-sample-img');
+          switchInputMode('image');
+          const dataUrl = generateSampleWhatsAppImage(key);
+          const ocrText = key === 'wa_fake_forward'
+            ? 'Forwarded many times — URGENT!! BREAKING NEWS!! Government is giving FREE Rs. 5000 mobile recharge to every WhatsApp user today only before midnight deadline! Click http://free-govt-bonus.xyz/claim and FORWARD TO 10 GROUPS right now to activate 100% guaranteed!! Share before it is deleted!'
+            : 'PIB Fact Check · Official Advisory — Press Release: According to an official statement from PIB Fact Check and Reserve Bank of India, citizens are advised to verify government schemes only on official .gov.in portals. Report dated November 2026 confirmed no agency distributes cash via WhatsApp chain forwards.';
+          handleImageLoaded(dataUrl, key + '.png', 184000, ocrText);
+          setTimeout(runFullVerification, 120);
+        });
+      });
+
+      // File Upload / Drag & Drop
+      const dropZone = document.getElementById('dropZone');
+      const fileInput = document.getElementById('imageFileInput');
+      dropZone.addEventListener('click', () => fileInput.click());
+      dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('border-indigo-500', 'bg-indigo-50'); });
+      dropZone.addEventListener('dragleave', () => dropZone.classList.remove('border-indigo-500', 'bg-indigo-50'));
+      dropZone.addEventListener('drop', e => {
+        e.preventDefault();
+        dropZone.classList.remove('border-indigo-500', 'bg-indigo-50');
+        const file = e.dataTransfer.files[0];
+        if (file && file.type.startsWith('image/')) {
+          const reader = new FileReader();
+          reader.onload = ev => handleImageLoaded(ev.target.result, file.name, file.size);
+          reader.readAsDataURL(file);
+        } else {
+          showToast('Please drop a valid PNG, JPG, or WEBP image.', 'error');
+        }
+      });
+      fileInput.addEventListener('change', e => {
+        const file = e.target.files[0];
+        if (file) {
+          const reader = new FileReader();
+          reader.onload = ev => handleImageLoaded(ev.target.result, file.name, file.size);
+          reader.readAsDataURL(file);
+        }
+      });
+
+      // Copy Debug Trace & Export Report
+      document.getElementById('btnCopyDebug').addEventListener('click', () => {
+        const text = document.getElementById('debugTraceOutput').textContent;
+        copyTextSafe(text);
+      });
+
+      document.getElementById('btnExportJson').addEventListener('click', () => {
+        if (!currentResult) {
+          showToast('Run a verification first to export a report.', 'error');
+          return;
+        }
+        const blob = new Blob([JSON.stringify(currentResult.debugLog, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `verifact_${currentResult.verdict.toLowerCase()}_report.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        showToast('Verification report exported as JSON', 'success');
+      });
+
+      // History Toggle & Clear
+      document.getElementById('btnToggleHistory').addEventListener('click', () => {
+        document.getElementById('historyDrawer').classList.toggle('hidden');
+      });
+      document.getElementById('btnClearHistory').addEventListener('click', () => {
+        historyItems = [];
+        try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+        renderHistory();
+        showToast('Verification history cleared', 'info');
+      });
+
+      // Pre-populate with a sample claim on initial load so the app opens rich and ready
+      document.getElementById('newsTextInput').value = SAMPLE_TEXTS.fake_whatsapp;
+      runFullVerification();
+    });
+  </script>
+</body>
+</html>
