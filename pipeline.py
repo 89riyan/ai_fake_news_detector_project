@@ -12,7 +12,7 @@ from .verifier import verify_across_reliable_sites
 class FakeNewsDetectorPipeline:
     """Unified multi-modal pipeline accepting Text, URLs, and WhatsApp Images."""
 
-    def__init__(self,dataset_path: Optional[Path] = None,live_network: bool = True):
+    def__init__(self,dataset_path: Optional[Path];None,live_network: bool = True):
         self.classifier = FakeNewsEnsembleClassifier(dataset_path=dataset_path)
         self.live_network = live_network
 
